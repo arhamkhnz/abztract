@@ -1,8 +1,14 @@
-import type { Point, ShapePath, ShapeSettings } from "./types";
+import type { Point, RenderSettings, ShapePath } from "./types";
 
 export const TAU = Math.PI * 2;
 export const VIEWBOX_SIZE = 500;
 export const CENTER = VIEWBOX_SIZE / 2;
+export const MIN_RIBBON_STROKE = 4;
+const ARTWORK_SIZE = 354;
+
+export function requestedStroke({ style, stroke }: RenderSettings) {
+  return style === "woven" ? Math.max(MIN_RIBBON_STROKE, stroke) : stroke;
+}
 
 export function rotate([x, y]: Point, angle: number): Point {
   return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
@@ -49,7 +55,8 @@ export function toPathData({ points, closed, holes }: ShapePath): string {
   );
 }
 
-export function fitPaths(paths: ShapePath[], settings: ShapeSettings, layer = 0): ShapePath[] {
+// All layers share the same source bounds and rotation constraints.
+export function createPathFitter(paths: ShapePath[], settings: RenderSettings) {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -83,18 +90,23 @@ export function fitPaths(paths: ShapePath[], settings: ShapeSettings, layer = 0)
   }
   // Bound the requested stroke conservatively; clearance limits can only make
   // it thinner. Round joins extend by half the width; square caps need more.
-  const width = settings.style === "woven" ? Math.max(4, settings.stroke) : settings.stroke;
+  const width = requestedStroke(settings);
   const outerWidth = settings.style === "double" ? Math.max(5, width * 3) : width;
   const strokeExtent = outerWidth * (settings.cap === "square" ? Math.SQRT1_2 : 0.5);
   const available = Math.max(1, CENTER - 1 - strokeExtent);
-  const baseScale = Math.min(354 / size, available / Math.max(rotatedExtent, 0.005));
-  const scale = baseScale * Math.max(0.1, 1 - layer * settings.spacing);
+  const baseScale = Math.min(ARTWORK_SIZE / size, available / Math.max(rotatedExtent, 0.005));
+  const clearanceAspect = Math.min(settings.aspect, 1);
 
-  return paths.map((path): ShapePath => ({
-    ...mapPathPoints(path, ([x, y]) => [
+  return function fitLayer(layer = 0): ShapePath[] {
+    const scale = baseScale * Math.max(0.1, 1 - layer * settings.spacing);
+    const transform = ([x, y]: Point): Point => [
       CENTER + (x * settings.aspect - centerX) * scale,
       CENTER + (y - centerY) * scale,
-    ]),
-    ...(path.clearance !== undefined ? { clearance: path.clearance * scale * Math.min(settings.aspect, 1) } : {}),
-  }));
+    ];
+    return paths.map((path) => {
+      const fitted = mapPathPoints(path, transform);
+      if (path.clearance !== undefined) fitted.clearance = path.clearance * scale * clearanceAspect;
+      return fitted;
+    });
+  };
 }

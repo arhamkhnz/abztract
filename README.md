@@ -26,9 +26,11 @@ Create abstract marks, geometric symbols, patterns, and line artwork. Start with
 1. Choose a **Family** in the controls panel.
 2. Enter a **Seed**, or click **Randomize** to explore a new variation.
 3. Adjust **Shape**, **Finish**, and **Composition** to refine the result.
-4. Use **Copy link** to share it, **Copy SVG** to copy the artwork, or the download buttons under **Export**.
+4. Open **Export** to copy a link, copy the SVG, or download an SVG or PNG.
 
 Leave **Keep Family** on to explore the current family. Turn it off to let Randomize choose another family. **Reset** restores the default artwork and settings.
+
+Drag the panel header to move the controls. Click or tap the header to collapse the panel and the controls icon to reopen it.
 
 In **Export**, choose whether to include the background and select a PNG size: 1024, 2048, or 4096 pixels square. SVGs remain scalable and include the seed and shape settings in their metadata.
 
@@ -42,7 +44,7 @@ In **Export**, choose whether to include the background and select a PNG size: 1
 | Geometry | 20    | Badge, Layered, Offset rings, Dotted, Crescents, Curve fan, Perforated, Arc motifs, Modules, Joined, Panels, Rubber band, Offset, Cutout, Polygon ring, Cross, Steps, Lattice, Honeycomb, Cubes |
 | Textures | 4     | Rings, Line disc, Beads, String art                                                                                                                                                             |
 
-Frequency and Detail control different properties for each family. For example, they set turns and arms for Spiral, and rotated grids and grid density for Lattice.
+The first two shape sliders use labels and ranges specific to the family. The descriptions below call them Frequency and Detail, matching the URL settings. For Spiral they appear as Turns and Arms. For Lattice they appear as Rotated grids and Grid density. With an overlay, shared sliders cover the ranges needed by both shapes. Knot has no Detail slider unless its overlay uses it.
 
 For **Rubber band**, Frequency sets the number of grid rows. Detail 1–4 creates free layouts, 5–8 mirrors one axis, and 9–12 mirrors both axes. Phase changes the pin arrangement; Warp adjusts the pin radius.
 
@@ -71,6 +73,8 @@ https://abztract.arhamkhnz.com/?seed=hello&family=knot
 ```
 
 Missing geometry settings are derived from the seed. Explicit URL settings take precedence. Invalid values fall back to defaults or are clamped to the supported range.
+
+New Randomize seeds start with `abz-v1-`. The family and seed reproduce the generated frequency, detail, phase and warp. Use **Copy link** to preserve the exact styling, composition and manual edits as well.
 
 The address updates as you edit without reloading the page. **Copy link** captures the current settings immediately. Browser back and forward navigation restores the settings in each URL.
 
@@ -114,8 +118,9 @@ src/app/
 ├── _components/       Canvas, artwork, controls, and URL synchronization
 ├── _lib/
 │   ├── generators/   Shape family algorithms
-│   ├── families.ts   Family definitions and defaults
-│   ├── dial-config.ts Control definitions
+│   ├── families.ts   Family definitions, defaults and randomization ranges
+│   ├── dial-config.ts Control definitions and family-specific slider limits
+│   ├── generator-state.ts Seed edits, family selection and randomization
 │   ├── geometry.ts   Shared geometry helpers
 │   ├── render-symbol.ts SVG rendering and composition
 │   ├── seed.ts       Seeded settings and random number generation
@@ -129,7 +134,7 @@ src/app/
 └── sitemap.ts        Sitemap
 ```
 
-To add a family, implement its generator and register it in `types.ts`, `families.ts`, `generators/index.ts`, and `random-ranges.ts`. Review its styles and density handling in `random-variation.ts` so Randomize produces useful results. Update the README count and family table too. Search and social descriptions derive their count from `FAMILY_COUNT` in `families.ts`.
+To add a family, define its ID, controls, defaults and randomization ranges in `families.ts`. The `FamilyId` type comes from that list. Implement the generator and register it in `generators/index.ts`. Review its styles and density handling in `random-variation.ts` so Randomize produces useful results. Update the README count and family table too. Search and social descriptions derive their count from `FAMILY_COUNT` in `families.ts`.
 
 When transforming a path with cutouts, use `mapPathPoints` so its outer and inner contours stay aligned. The fitting step reserves room for rotated copies and stroke widths.
 

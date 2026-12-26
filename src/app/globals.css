@@ -4,9 +4,16 @@
   --color-background: #000000;
   --color-foreground: #d4d4d4;
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
-.dialkit-root .dialkit-panel-toolbar {
+/* Abztract supplies its own seed-aware actions and shares settings by URL. */
+.dialkit-root .dialkit-panel {
+  --toolbar-height: 0px;
+}
+
+.dialkit-root .dialkit-panel .dialkit-panel-controls > .dialkit-panel-header > .dialkit-panel-actions,
+.dialkit-root .dialkit-tools,
+.dialkit-root .dialkit-pin,
+.dialkit-root .dialkit-tick {
   display: none;
 }

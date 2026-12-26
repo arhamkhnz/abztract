@@ -3,11 +3,6 @@ import { DIAL_CONFIG, type GeneratorValues } from "./dial-config";
 import { DEFAULT_SETTINGS, getFamily } from "./families";
 import { settingsFromSeed } from "./seed";
 
-type SharedGeneratorState = Pick<GeneratorValues, "seed" | "keepFamily" | "shape" | "finish"> & {
-  composition: Omit<GeneratorValues["composition"], "_collapsed">;
-  export: Pick<GeneratorValues["export"], "transparent" | "pngSize">;
-};
-
 type SliderConfig = readonly [number, number, number, number?];
 
 function readNumber(params: URLSearchParams, key: string, config: SliderConfig, fallback = config[0]): number {
@@ -43,28 +38,24 @@ function readBoolean(params: URLSearchParams, key: string, fallback: boolean): b
 function readColor(params: URLSearchParams, key: string, fallback: string): string {
   const value = params.get(key);
   if (!value || value.length > 160) return fallback;
-  const supportedFormat = /^(?:#[\da-f]{3,8}$|(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\()/i.test(value);
-  return supportedFormat && CSS.supports("color", value) ? value : fallback;
+  if (/^(?:transparent|#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8}))$/i.test(value)) return value;
+  const functional = /^(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\(/i.test(value);
+  return functional && typeof CSS !== "undefined" && CSS.supports("color", value) ? value : fallback;
 }
 
-export function readGeneratorQuery(params: URLSearchParams): SharedGeneratorState {
+export function readGeneratorQuery(params: URLSearchParams): GeneratorValues {
   const seed = params.get("seed") ?? DIAL_CONFIG.seed.default;
   const family = getFamily(readSelect(params, "family", DIAL_CONFIG.shape.family));
-  const isDefaultFamily = family.id === DEFAULT_SETTINGS.family;
-  const geometry =
-    seed === DIAL_CONFIG.seed.default && isDefaultFamily ? DEFAULT_SETTINGS : settingsFromSeed(seed, family.id);
+  // Short links use the original appearance defaults regardless of the seed.
+  const defaults = family.id === DEFAULT_SETTINGS.family ? DEFAULT_SETTINGS : family;
+  const geometry = settingsFromSeed(seed, family.id);
 
   return {
     seed,
     keepFamily: readBoolean(params, "keepFamily", DIAL_CONFIG.keepFamily),
     shape: {
       family: family.id,
-      style: readSelect(
-        params,
-        "style",
-        DIAL_CONFIG.shape.style,
-        isDefaultFamily ? DEFAULT_SETTINGS.style : family.style,
-      ),
+      style: readSelect(params, "style", DIAL_CONFIG.shape.style, defaults.style),
       frequency: readNumber(params, "frequency", DIAL_CONFIG.shape.frequency, geometry.frequency),
       detail: readNumber(params, "detail", DIAL_CONFIG.shape.detail, geometry.detail),
       phase: readNumber(params, "phase", DIAL_CONFIG.shape.phase, geometry.phase),
@@ -73,12 +64,7 @@ export function readGeneratorQuery(params: URLSearchParams): SharedGeneratorStat
       frameThickness: readNumber(params, "frameThickness", DIAL_CONFIG.shape.frameThickness),
     },
     finish: {
-      stroke: readNumber(
-        params,
-        "stroke",
-        DIAL_CONFIG.finish.stroke,
-        isDefaultFamily ? DEFAULT_SETTINGS.stroke : family.stroke,
-      ),
+      stroke: readNumber(params, "stroke", DIAL_CONFIG.finish.stroke, defaults.stroke),
       color: readColor(params, "color", DIAL_CONFIG.finish.color.default),
       background: readColor(params, "background", DIAL_CONFIG.finish.background.default),
       lineEnds: readSelect(params, "cap", DIAL_CONFIG.finish.lineEnds),
@@ -100,7 +86,7 @@ export function readGeneratorQuery(params: URLSearchParams): SharedGeneratorStat
   };
 }
 
-export function createShareUrl(href: string, values: SharedGeneratorState): URL {
+export function createShareUrl(href: string, values: GeneratorValues): URL {
   const url = new URL(href);
   const fields = {
     seed: values.seed,

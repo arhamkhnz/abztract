@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { DEFAULT_SETTINGS, familySettings } from "./families";
+import { VIEWBOX_SIZE } from "./geometry";
 import { renderSymbol } from "./render-symbol";
 import type { FamilyId, ShapeSettings } from "./types";
 
@@ -71,7 +72,7 @@ function specimenSheet() {
       };
       const x = SIDE_MARGIN + (index % COLUMNS) * CELL_WIDTH + (CELL_WIDTH - MARK_SIZE) / 2;
       const y = VERTICAL_MARGIN + Math.floor(index / COLUMNS) * CELL_HEIGHT + (CELL_HEIGHT - MARK_SIZE) / 2;
-      return `<g transform="translate(${x} ${y}) scale(${MARK_SIZE / 500})">${renderSymbol(settings, `specimen-${index}`)}</g>`;
+      return `<g transform="translate(${x} ${y}) scale(${MARK_SIZE / VIEWBOX_SIZE})">${renderSymbol(settings, `specimen-${index}`)}</g>`;
     })
     .join("");
 
@@ -84,7 +85,7 @@ function specimenSheet() {
     <rect width="${WIDTH}" height="${HEIGHT}" fill="#000000"/>
     <g stroke="#202020" stroke-width="1" fill="none">${grid.join("")}</g>
     <g color="#a3a3a3">${marks}</g>
-    <g transform="translate(${(WIDTH - heroSize) / 2} ${(HEIGHT - heroSize) / 2}) scale(${heroSize / 500})">
+    <g transform="translate(${(WIDTH - heroSize) / 2} ${(HEIGHT - heroSize) / 2}) scale(${heroSize / VIEWBOX_SIZE})">
       <g color="#000000">${halo}</g>
       <g color="#ffffff">${hero}</g>
     </g>

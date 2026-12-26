@@ -1,85 +1,66 @@
 "use client";
 
-import { DialRoot } from "dialkit";
-import "dialkit/styles.css";
 import { useRef, useState } from "react";
-import { copyArtworkSvg, downloadArtwork } from "../_lib/export";
-import type { ExportFormat } from "../_lib/export";
-import { toShapeSettings, type GeneratorValues } from "../_lib/dial-config";
+import { copyArtworkSvg, downloadArtwork, type ExportFormat } from "../_lib/export";
+import { toShapeSettings } from "../_lib/dial-config";
 import { createShareUrl } from "../_lib/url-state";
 import { Artwork } from "./artwork";
+import { GeneratorControls } from "./generator-controls";
 import { useGenerator } from "./use-generator";
 
 export function Generator() {
   const svgRef = useRef<SVGSVGElement>(null);
-  const exportingRef = useRef(false);
+  const exporting = useRef(false);
   const [error, setError] = useState("");
+  const { values, setValues } = useGenerator();
+  if (!values) return null;
 
-  async function copyLink(values: GeneratorValues) {
+  const settings = toShapeSettings(values);
+  const options = {
+    seed: values.seed,
+    settings,
+    transparent: values.export.transparent,
+    size: Number(values.export.pngSize),
+  };
+
+  async function copy(type: "link" | "svg") {
+    if (!values || !svgRef.current) return;
     setError("");
     try {
-      await navigator.clipboard.writeText(createShareUrl(window.location.href, values).href);
+      if (type === "link") {
+        await navigator.clipboard.writeText(createShareUrl(window.location.href, values).href);
+      } else {
+        await copyArtworkSvg({ ...options, svg: svgRef.current });
+      }
     } catch {
-      setError("Could not copy the link. You can copy it from the address bar.");
+      setError(
+        type === "link"
+          ? "Could not copy the link. You can copy it from the address bar."
+          : "Could not copy the SVG. Try downloading it instead.",
+      );
     }
   }
 
-  async function copySvg(values: GeneratorValues) {
-    if (!svgRef.current) return;
+  async function download(format: ExportFormat) {
+    if (!svgRef.current || exporting.current) return;
+    exporting.current = true;
     setError("");
     try {
-      await copyArtworkSvg({
-        svg: svgRef.current,
-        seed: values.seed,
-        settings: toShapeSettings(values),
-        transparent: values.export.transparent,
-        size: Number(values.export.pngSize),
-      });
-    } catch {
-      setError("Could not copy the SVG. Try downloading it instead.");
-    }
-  }
-
-  async function handleDownload(format: ExportFormat, values: GeneratorValues) {
-    if (!svgRef.current || exportingRef.current) return;
-    exportingRef.current = true;
-    setError("");
-    try {
-      await downloadArtwork(format, {
-        svg: svgRef.current,
-        seed: values.seed,
-        settings: toShapeSettings(values),
-        transparent: values.export.transparent,
-        size: Number(values.export.pngSize),
-      });
+      await downloadArtwork(format, { ...options, svg: svgRef.current });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The download failed. Please try again.");
     } finally {
-      exportingRef.current = false;
+      exporting.current = false;
     }
   }
 
-  const { settings, ready } = useGenerator((action, currentValues) => {
-    if (action === "copyLink") void copyLink(currentValues);
-    if (action === "copySVG") void copySvg(currentValues);
-    if (action === "export.downloadSVG") void handleDownload("svg", currentValues);
-    if (action === "export.downloadPNG") void handleDownload("png", currentValues);
-  });
-
-  if (!ready) return null;
-
   return (
-    <main
-      className="relative min-h-svh [body:has(&[data-badge-controls=false])_.dialkit-slider-wrapper:has([aria-label='Center_Size'],[aria-label='Frame_Thickness'])]:hidden"
-      data-badge-controls={settings.family === "badge" || settings.overlay === "badge"}
-      style={{ background: settings.background }}
-      aria-label="Abztract shape generator"
-    >
+    <main style={{ backgroundColor: settings.background }} aria-label="Abztract shape generator">
       <div className="grid min-h-svh place-items-center p-6">
         <Artwork
           settings={settings}
           svgRef={svgRef}
-          className="block aspect-square h-auto w-[min(52vmin,560px,100%)] max-[760px]:w-[min(65vw,360px)]"
+          className="block aspect-square h-auto w-[min(52vmin,560px,100%)] max-[760px]:w-[min(65vw,360px,76svh)]"
         />
       </div>
       <footer
@@ -108,10 +89,10 @@ export function Generator() {
           <span className="opacity-60">.</span>
         </p>
       </footer>
-      <DialRoot mode="popover" position="top-right" theme="dark" defaultOpen productionEnabled versions="menu" />
+      <GeneratorControls values={values} onChange={setValues} onCopy={copy} onDownload={download} />
       {error && (
         <p
-          className="fixed bottom-20 left-5 m-0 max-w-[min(360px,calc(100vw-40px))] rounded-md bg-[#202020] text-xs leading-normal text-foreground"
+          className="pointer-events-none fixed bottom-20 left-5 z-[10000] m-0 max-w-[min(360px,calc(100vw-40px))] rounded-md bg-[#202020] px-3 py-2 text-xs leading-normal text-foreground"
           role="alert"
         >
           {error}

@@ -1,3 +1,5 @@
+import type { FAMILIES } from "./families";
+
 export type Point = readonly [number, number];
 
 export interface ShapePath {
@@ -8,52 +10,7 @@ export interface ShapePath {
   clearance?: number;
 }
 
-export type FamilyId =
-  | "lissajous"
-  | "spiro"
-  | "spiral"
-  | "swirl"
-  | "harmonograph"
-  | "rose"
-  | "orbit"
-  | "wave"
-  | "super"
-  | "knot"
-  | "weave"
-  | "petals"
-  | "pinwheel"
-  | "shards"
-  | "star"
-  | "sun"
-  | "split-disc"
-  | "radial-bands"
-  | "soft-branches"
-  | "bloom"
-  | "offset-rings"
-  | "dotted"
-  | "crescents"
-  | "curve-fan"
-  | "perforated"
-  | "arc-motifs"
-  | "badge"
-  | "layered"
-  | "modules"
-  | "joined"
-  | "spokes"
-  | "panels"
-  | "offset"
-  | "rubber-band"
-  | "cutout"
-  | "polygon"
-  | "cross"
-  | "maze"
-  | "lattice"
-  | "hex"
-  | "cubes"
-  | "rings"
-  | "stripes"
-  | "beads"
-  | "chords";
+export type FamilyId = (typeof FAMILIES)[number]["id"];
 
 export type ShapeStyle = "outline" | "solid" | "double" | "woven" | "dashed";
 export type FamilyCategory = "curves" | "woven" | "radial" | "geometry" | "texture";
@@ -81,12 +38,22 @@ export interface ShapeSettings {
   background: string;
 }
 
-export interface FamilyDefinition {
-  id: FamilyId;
+export interface FamilyDefinition<Id extends string = FamilyId> {
+  id: Id;
   name: string;
   category: FamilyCategory;
   description: string;
   labels: readonly [string, string];
+  // Manual controls can expose more values than the curated Randomize ranges.
+  frequencyRange?: readonly [number, number];
+  detailRange?: readonly [number, number] | false;
+  random: {
+    frequency: readonly [number, number];
+    detail: readonly [number, number];
+    profile?: "line" | "fineLine" | "logo" | "cleanLogo";
+    phase?: number;
+    upright?: boolean;
+  };
   frequency: number;
   detail: number;
   phase: number;
@@ -95,4 +62,5 @@ export interface FamilyDefinition {
   stroke: number;
 }
 
-export type ShapeGenerator = (settings: ShapeSettings) => ShapePath[];
+export type RenderSettings = Omit<ShapeSettings, "color" | "background">;
+export type ShapeGenerator = (settings: RenderSettings) => ShapePath[];

@@ -1,5 +1,7 @@
 import type { DialConfig, ResolvedValues } from "dialkit";
-import { DEFAULT_SETTINGS, FAMILIES, getFamily } from "./families";
+import { DEFAULT_SETTINGS, FAMILIES, getFamily, OVERLAY_DETAIL_MAX, overlayFrequencyRange } from "./families";
+import { MIN_RIBBON_STROKE } from "./geometry";
+import { INITIAL_SEED } from "./seed";
 import type { ShapeSettings, ShapeStyle } from "./types";
 
 export const STYLE_OPTIONS: { value: ShapeStyle; label: string }[] = [
@@ -10,19 +12,15 @@ export const STYLE_OPTIONS: { value: ShapeStyle; label: string }[] = [
   { value: "dashed", label: "Dashed" },
 ];
 
-const INITIAL_SEED = "abztract";
+const familyOptions = FAMILIES.map(({ id, name }) => ({ value: id, label: name }));
 
 export const DIAL_CONFIG = {
-  randomize: { type: "action", label: "Randomize" },
-  reset: { type: "action", label: "Reset" },
-  copyLink: { type: "action", label: "Copy link" },
-  copySVG: { type: "action", label: "Copy SVG" },
   seed: { type: "text", default: INITIAL_SEED, placeholder: "A word, name, or anything…" },
   keepFamily: true as boolean,
   shape: {
     family: {
       type: "select",
-      options: FAMILIES.map(({ id, name }) => ({ value: id, label: name })),
+      options: familyOptions,
       default: DEFAULT_SETTINGS.family,
     },
     style: { type: "select", options: STYLE_OPTIONS, default: DEFAULT_SETTINGS.style },
@@ -35,35 +33,122 @@ export const DIAL_CONFIG = {
   },
   finish: {
     stroke: [DEFAULT_SETTINGS.stroke, 0.5, 14, 0.1],
-    color: { type: "color", default: DEFAULT_SETTINGS.color },
-    background: { type: "color", default: DEFAULT_SETTINGS.background },
+    color: { type: "color", default: DEFAULT_SETTINGS.color, allowGradient: false },
+    background: { type: "color", default: DEFAULT_SETTINGS.background, allowGradient: false },
     lineEnds: { type: "select", options: ["round", "butt", "square"], default: DEFAULT_SETTINGS.cap },
   },
   composition: {
-    _collapsed: true,
-    layers: [1, 1, 4, 1],
-    spacing: [0.14, 0.05, 0.28, 0.01],
-    copies: [1, 1, 6, 1],
+    layers: [DEFAULT_SETTINGS.layers, 1, 4, 1],
+    spacing: [DEFAULT_SETTINGS.spacing, 0.05, 0.28, 0.01],
+    copies: [DEFAULT_SETTINGS.copies, 1, 6, 1],
     rotation: [DEFAULT_SETTINGS.rotation, 0, 360, 1],
-    aspect: [1, 0.4, 1.6, 0.01],
+    aspect: [DEFAULT_SETTINGS.aspect, 0.4, 1.6, 0.01],
     overlay: {
       type: "select",
-      options: [{ value: "none", label: "None" }, ...FAMILIES.map(({ id, name }) => ({ value: id, label: name }))],
+      options: [{ value: "none", label: "None" }, ...familyOptions],
       default: "none",
     },
-    overlayScale: [0.62, 0.1, 1, 0.01],
-    overlayRotation: [0, 0, 360, 1],
+    overlayScale: [DEFAULT_SETTINGS.overlayScale, 0.1, 1, 0.01],
+    overlayRotation: [DEFAULT_SETTINGS.overlayRotation, 0, 360, 1],
   },
   export: {
-    _collapsed: false,
     transparent: true as boolean,
     pngSize: { type: "select", options: ["1024", "2048", "4096"], default: "2048" },
-    downloadSVG: { type: "action", label: "Download SVG" },
-    downloadPNG: { type: "action", label: "Download PNG" },
   },
 } satisfies DialConfig;
 
 export type GeneratorValues = ResolvedValues<typeof DIAL_CONFIG>;
+
+// Only limit the displayed controls. Keep the original URL values when an overlay is toggled.
+function shapeControl(familyId: string, overlay: string, key: "frequency" | "detail") {
+  const family = getFamily(familyId);
+  const index = key === "frequency" ? 0 : 1;
+  const field = key === "frequency" ? "frequencyRange" : "detailRange";
+  const [, min, max] = DIAL_CONFIG.shape[key];
+  const range = family[field] ?? [min, max];
+  if (overlay !== "none") {
+    const other = getFamily(overlay);
+    const otherRange = other[field] ?? [min, max];
+    if (otherRange) {
+      const [low, high] = key === "frequency" ? overlayFrequencyRange(other.id) : [1, OVERLAY_DETAIL_MAX];
+      const start = Math.max(otherRange[0], low);
+      const end = Math.min(otherRange[1], high);
+      if (start < end) {
+        if (!range) return { label: other.labels[index], min: start, max: end };
+        return {
+          label: key === "frequency" ? "Frequency" : "Detail",
+          min: Math.min(range[0], start),
+          max: Math.max(range[1], end),
+        };
+      }
+    }
+  }
+  return range ? { label: family.labels[index], min: range[0], max: range[1] } : null;
+}
+
+function visibleControls(visible: boolean, controls: DialConfig): DialConfig {
+  return visible ? controls : {};
+}
+
+export function panelConfig(family: string, style: string, overlay: string, layered: boolean) {
+  const { shape, finish, composition } = DIAL_CONFIG;
+  const badge = family === "badge" || overlay === "badge";
+  const ribbon = style === "woven" && overlay === "none";
+  const [stroke, min, max, step] = finish.stroke;
+  const strokeMin = ribbon ? MIN_RIBBON_STROKE : min;
+
+  // DialKit uses the key as the slider label. Shared URLs always use frequency and detail.
+  const geometry: DialConfig = {};
+  const labels: Partial<Record<"frequency" | "detail", string>> = {};
+  for (const key of ["frequency", "detail"] as const) {
+    const control = shapeControl(family, overlay, key);
+    if (!control) continue;
+    labels[key] = control.label;
+    const initial = Math.max(control.min, Math.min(control.max, shape[key][0]));
+    geometry[control.label] = [initial, control.min, control.max, 1];
+  }
+
+  const config = {
+    randomize: { type: "action" },
+    reset: { type: "action" },
+    seed: DIAL_CONFIG.seed,
+    keepFamily: DIAL_CONFIG.keepFamily,
+    shape: {
+      family: shape.family,
+      style: shape.style,
+      ...geometry,
+      phase: shape.phase,
+      warp: shape.warp,
+      ...visibleControls(badge, { centerSize: shape.centerSize, frameThickness: shape.frameThickness }),
+    },
+    finish: {
+      ...finish,
+      stroke: [Math.max(stroke, strokeMin), strokeMin, max, step],
+    },
+    composition: {
+      _collapsed: true,
+      layers: composition.layers,
+      ...visibleControls(layered, { spacing: composition.spacing }),
+      copies: composition.copies,
+      rotation: composition.rotation,
+      aspect: composition.aspect,
+      overlay: composition.overlay,
+      ...visibleControls(overlay !== "none", {
+        overlayScale: composition.overlayScale,
+        overlayRotation: composition.overlayRotation,
+      }),
+    },
+    export: {
+      ...DIAL_CONFIG.export,
+      copyLink: { type: "action", label: "Copy link" },
+      copySVG: { type: "action", label: "Copy SVG" },
+      downloadSVG: { type: "action", label: "Download SVG" },
+      downloadPNG: { type: "action", label: "Download PNG" },
+    },
+  } satisfies DialConfig;
+
+  return { config, labels };
+}
 
 export function toShapeSettings(values: GeneratorValues): ShapeSettings {
   const cap = values.finish.lineEnds;

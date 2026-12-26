@@ -1,4 +1,4 @@
-import type { FamilyId, ShapeGenerator, ShapeSettings } from "../types";
+import type { FamilyId, RenderSettings, ShapeGenerator } from "../types";
 import { lissajous, orbit, rose, spiro, superShape, wave } from "./curves";
 import { cross, cubes, hex, maze, polygonRing } from "./geometric";
 import { modules } from "./modules";
@@ -73,6 +73,6 @@ const generators: Record<FamilyId, ShapeGenerator> = {
   chords,
 };
 
-export function generatePaths(settings: ShapeSettings) {
+export function generatePaths(settings: RenderSettings) {
   return generators[settings.family](settings);
 }
